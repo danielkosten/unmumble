@@ -8,7 +8,7 @@ license = { file = "LICENSE" }
 authors = [{ name = "Daniel Kosten" }]
 dependencies = []
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.urls]
