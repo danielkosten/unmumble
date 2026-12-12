@@ -1,5 +1,8 @@
 # unmumble
 
+The transcription half of [owlnotes](https://github.com/danielkosten/owlnotes), a meeting
+note-taker for macOS. It works on its own too.
+
 Audio in, clean speaker-labelled text out, on a Mac, entirely on the machine.
 
 Whisper is very good at turning speech into words and surprisingly bad at turning
