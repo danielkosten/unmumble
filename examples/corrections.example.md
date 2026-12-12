@@ -31,7 +31,7 @@ Point `SETTINGS.corrections_path` at a copy of this file and edit it by hand.
 
 | Wrong | Canonical |
 |---|---|
-| Genesys | Genesis |
+| Postgress | Postgres |
 | ARR rate | ARR |
 
 ## Rows the loader will refuse, and why

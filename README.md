@@ -63,6 +63,21 @@ If the VAD model file is missing, transcription still runs — with a warning, a
 with the hallucinations back. A missing optional model should never cost you a
 recording.
 
+## A vocabulary prompt can cut a transcript short (optional check)
+
+`--prompt` with a list of names is a nudge that sometimes does more than nudge:
+whisper stops part-way through the audio and closes with a line it invented
+("Thanks for watching!"). The same audio without the prompt comes back whole.
+
+Set `SETTINGS.prompt_cut_check = True` and unmumble transcribes a second time
+without the prompt, then keeps the prompted transcript unless it has fewer than
+90% of the plain run's words (`prompt_cut_ratio`). Invented sign-off lines are
+counted out first, or a cut transcript padded with one would pass for whole. If
+the second run fails, the prompted transcript is kept.
+
+It is **off by default** because it doubles transcription time, and it does
+nothing without a glossary.
+
 ## Speaker labels without a diarization model
 
 Record the microphone and the system audio as **two separate files**, merge them

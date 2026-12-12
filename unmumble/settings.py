@@ -74,6 +74,12 @@ class Settings:
     # Optional markdown file of `| **TERM** | meaning |` rows, fed to whisper
     # as `--prompt`. None = no vocabulary prompt.
     glossary_path: Path | None = None
+    # Off by default: when a vocabulary prompt is in use, transcribe the audio a
+    # second time WITHOUT it and keep the plain run if the prompted one has fewer
+    # than `prompt_cut_ratio` of its words. A prompt can make whisper stop early
+    # and close with an invented line. This doubles transcription time.
+    prompt_cut_check: bool = False
+    prompt_cut_ratio: float = 0.9
     # Optional markdown file of `| Wrong | Canonical |` rows for the
     # deterministic post-pass. None = no correction pass.
     corrections_path: Path | None = None

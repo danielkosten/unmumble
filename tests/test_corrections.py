@@ -47,7 +47,7 @@ type: transcript-corrections
 
 | Wrong | Canonical |
 |---|---|
-| Genesys | Genesis |
+| Postgress | Postgres |
 
 > Disambiguation: not a table row, must be ignored.
 """
@@ -233,7 +233,7 @@ def test_canonical_terms_returns_every_canonical(tmp_path: Path) -> None:
             "QuarryDeck",
             "Air",
             "Amsterdam",
-            "Genesis",
+            "Postgres",
         }
     )
 
@@ -259,7 +259,7 @@ _IDEMPOTENCY_CORPUS = [
     "We ship Gullwing next week",  # already-canonical text for every other row
     "Use QuarryDeck for the numbers",
     "Nadja Bergström sent the deck",
-    "Genesis handled it",
+    "Postgres handled it",
     "",  # empty string
 ]
 
@@ -356,7 +356,7 @@ type: transcript-corrections
 
 | Wrong | Canonical |
 |---|---|
-| Genesys | Genesis |
+| Postgress | Postgres |
 """
 
 # Already-correct text: `apply()` must leave every one of these BYTE-IDENTICAL.
@@ -369,7 +369,7 @@ _MUST_NOT_CHANGE = [
     "Sanne de Vries posted a reel",
     "Piotr Kowalski confirmed",
     "Tobias Lindqvist replied",
-    "Genesis handled it",
+    "Postgres handled it",
     "We ship Gullwing next week",
     "Use QuarryDeck for the numbers",
     "Halyard is on it",
@@ -758,7 +758,7 @@ type: transcript-corrections
 | Wrong | Canonical |
 |---|---|
 | Gulwing |  |
-| Genesys |   |
+| Postgress |   |
 """
 
 
@@ -766,7 +766,7 @@ def test_every_row_invalid_degrades_to_zero_rules(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     _write_note(tmp_path, body=_ALL_INVALID_NOTE)
-    segments = [_segment("Gulwing and Genesys both mentioned")]
+    segments = [_segment("Gulwing and Postgress both mentioned")]
 
     with caplog.at_level("WARNING"):
         fixed, counts = corrections.apply(segments)

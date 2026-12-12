@@ -173,6 +173,97 @@ def test_missing_vad_model_degrades_instead_of_failing(monkeypatch, tmp_path) ->
     assert "--vad" not in cmd
 
 
+# -- the prompt-cut check ----------------------------------------------------
+
+
+class _ScriptedRun:
+    """Answers each whisper-cli call from a prompt-keyed script."""
+
+    def __init__(self, prompted: str, plain: str, *, plain_fails: bool = False) -> None:
+        self.prompted, self.plain, self.plain_fails = prompted, plain, plain_fails
+        self.cmds: list[list[str]] = []
+
+    def __call__(self, cmd, capture_output, text):  # noqa: ANN001 - subprocess.run shape
+        self.cmds.append(cmd)
+        has_prompt = "--prompt" in cmd
+        failing = self.plain_fails and not has_prompt
+        body = self.prompted if has_prompt else self.plain
+
+        class _Result:
+            returncode = 1 if failing else 0
+            stdout = body
+            stderr = "boom"
+
+        return _Result()
+
+
+def _lines(*texts: str) -> str:
+    return "".join(
+        f"[00:00:{i:02d}.000 --> 00:00:{i + 1:02d}.000]  (speaker 1) {text}\n"
+        for i, text in enumerate(texts)
+    )
+
+
+def _transcribe_with_prompt(monkeypatch, tmp_path, script: _ScriptedRun, *, check: bool):
+    monkeypatch.setattr(transcribe.subprocess, "run", script)
+    for name in ("whisper-cli", "model.bin"):
+        (tmp_path / name).write_text("x")
+    SETTINGS.whisper_cli = tmp_path / "whisper-cli"
+    SETTINGS.whisper_model = tmp_path / "model.bin"
+    SETTINGS.vad_model = tmp_path / "missing-vad.bin"
+    SETTINGS.prompt_cut_check = check
+    return transcribe.transcribe(tmp_path / "a.wav", lang="en", diarize=True, glossary=["Gullwing"])
+
+
+_WHOLE = _lines("one two three four five", "six seven eight nine ten", "eleven twelve thirteen")
+_CUT = _lines("one two three four five", "Thanks for watching!")
+
+
+def test_prompt_cut_check_is_off_by_default(monkeypatch, tmp_path) -> None:
+    script = _ScriptedRun(prompted=_CUT, plain=_WHOLE)
+    segments = _transcribe_with_prompt(
+        monkeypatch, tmp_path, script, check=SETTINGS.prompt_cut_check
+    )
+    assert len(script.cmds) == 1
+    assert segments[-1].text == "Thanks for watching!"
+
+
+def test_plain_run_wins_when_the_prompt_cut_the_transcript_short(monkeypatch, tmp_path) -> None:
+    script = _ScriptedRun(prompted=_CUT, plain=_WHOLE)
+    segments = _transcribe_with_prompt(monkeypatch, tmp_path, script, check=True)
+    assert len(script.cmds) == 2
+    assert segments[-1].text == "eleven twelve thirteen"
+
+
+def test_prompted_run_wins_when_it_is_complete(monkeypatch, tmp_path) -> None:
+    prompted = _lines("one two three four five", "six seven eight nine ten", "eleven twelve Gullwing")
+    script = _ScriptedRun(prompted=prompted, plain=_WHOLE)
+    segments = _transcribe_with_prompt(monkeypatch, tmp_path, script, check=True)
+    assert segments[-1].text == "eleven twelve Gullwing"
+
+
+def test_invented_sign_off_does_not_pad_a_cut_transcript(monkeypatch, tmp_path) -> None:
+    """Five sign-off words would lift the cut run past 90% if they were counted."""
+    cut = _lines("one two three four five", "six seven eight nine", "Please subscribe to my channel!")
+    plain = _lines("one two three four five", "six seven eight nine ten eleven")
+    script = _ScriptedRun(prompted=cut, plain=plain)
+    segments = _transcribe_with_prompt(monkeypatch, tmp_path, script, check=True)
+    assert segments[-1].text == "six seven eight nine ten eleven"
+
+
+def test_failed_plain_rerun_keeps_the_prompted_transcript(monkeypatch, tmp_path) -> None:
+    script = _ScriptedRun(prompted=_CUT, plain="", plain_fails=True)
+    segments = _transcribe_with_prompt(monkeypatch, tmp_path, script, check=True)
+    assert segments[-1].text == "Thanks for watching!"
+
+
+def test_no_second_run_without_a_prompt(monkeypatch, tmp_path) -> None:
+    script = _ScriptedRun(prompted=_WHOLE, plain=_WHOLE)
+    monkeypatch.setattr(transcribe, "_prompt_from", lambda glossary: None)
+    _transcribe_with_prompt(monkeypatch, tmp_path, script, check=True)
+    assert len(script.cmds) == 1
+
+
 # -- parsing whisper's output -------------------------------------------------
 
 

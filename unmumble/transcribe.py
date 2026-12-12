@@ -46,6 +46,17 @@ _SEGMENT = re.compile(
 _PROMPT_CHAR_CAP = 800
 
 
+# Lines whisper invents when it thinks the video ended. Counted out before two
+# transcripts' lengths are compared, or a cut answer padded with one of these
+# passes for a whole one.
+_SIGN_OFF = re.compile(
+    r"(?:thanks?(?: you)?(?: so much)? for watching|please subscribe(?: to my channel)?"
+    r"|subscribe(?: to (?:our|my) channel)?(?: for more videos)?"
+    r"|see you next time|www\.\S+)[\s!.]*",
+    re.IGNORECASE,
+)
+
+
 class TranscribeError(RuntimeError):
     """whisper-cli missing, model missing, or produced no usable output."""
 
@@ -214,19 +225,56 @@ def transcribe(
         )
 
     prompt = _prompt_from(glossary)
-    if prompt:
-        cmd += ["--prompt", prompt]
     # Deliberately NOT `--carry-initial-prompt`: measured over a 47 s file it
     # made no difference, and its effect over real meeting-length audio (does it
     # keep re-biasing every window, or just the first?) is unverified. Don't add
     # it speculatively without measuring that first.
 
     _log.info("transcribing %s (lang=%s, diarize=%s)", wav_path.name, lang, diarize)
+    if not prompt:
+        return _run(cmd, mono_source)
+    segments = _run([*cmd, "--prompt", prompt], mono_source)
+    if not SETTINGS.prompt_cut_check:
+        return segments
+    return _unless_cut_short(segments, cmd, mono_source)
+
+
+def _run(cmd: list[str], mono_source: str | None) -> list[Segment]:
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
         raise TranscribeError(f"whisper-cli failed: {result.stderr.strip()[-300:]}")
-
     return parse_output(result.stdout, mono_source=mono_source)
+
+
+def _words(segments: list[Segment]) -> int:
+    return sum(len(_SIGN_OFF.sub(" ", segment.text).split()) for segment in segments)
+
+
+def _unless_cut_short(
+    prompted: list[Segment], cmd: list[str], mono_source: str | None
+) -> list[Segment]:
+    """Keep the prompted transcript unless a prompt-free rerun shows it stopped early.
+
+    A vocabulary prompt can make whisper stop part-way through the audio and
+    close with an invented sign-off; the same audio without the prompt comes back
+    whole. The prompted answer is the better one when it is complete (it spells
+    the names), so it only loses when it has visibly fewer words than the plain
+    one, by `SETTINGS.prompt_cut_ratio`. A failed plain run keeps the prompted one.
+    """
+    try:
+        plain = _run(cmd, mono_source)
+    except (TranscribeError, OSError) as exc:
+        _log.warning("prompt-free rerun failed (%s) — keeping the prompted transcript", exc)
+        return prompted
+    kept, bare = _words(prompted), _words(plain)
+    if kept < SETTINGS.prompt_cut_ratio * bare:
+        _log.warning(
+            "vocabulary prompt cut the transcript short (%d vs %d words) — using the plain run",
+            kept,
+            bare,
+        )
+        return plain
+    return prompted
 
 
 def _prompt_from(glossary: list[str] | None) -> str | None:
